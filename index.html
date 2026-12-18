@@ -1118,8 +1118,10 @@
       };
     }
 
-    function sendToTelegram(prefix) {
+    async function sendToTelegram(prefix) {
       const errEl = document.getElementById(`${prefix}-error`);
+      const formEl = document.getElementById(`${prefix}-request-form`);
+      const submitBtn = formEl ? formEl.querySelector('button[type="submit"]') : null;
       const data = buildRequestMessage(prefix);
 
       if (!data.name || !data.contact) {
@@ -1131,17 +1133,58 @@
       }
       if (errEl) errEl.classList.add('hidden');
 
-      copyText(data.text, 'Заявка скопирована — открываем Telegram (@Georgepotig)');
+      const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-70');
+        submitBtn.innerHTML = '<span>Отправляем заявку...</span>';
+      }
 
       const box = document.getElementById('recent-request-box');
       const summary = document.getElementById('recent-request-summary');
-      if (box && summary) {
-        summary.textContent = `${data.name} (${data.contact}) · ${data.service.title} · ${data.service.prefix}${formatRub(data.finalPrice)}`;
-        box.classList.remove('hidden');
+
+      let sentToBot = false;
+      try {
+        const res = await fetch('/api/lead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: data.text })
+        });
+        if (res.ok) {
+          sentToBot = true;
+        }
+      } catch (e) {
+        sentToBot = false;
       }
 
-      const tgUrl = `https://t.me/${TELEGRAM_HANDLE}?text=${encodeURIComponent(data.text)}`;
-      window.open(tgUrl, '_blank', 'noopener,noreferrer');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-70');
+        submitBtn.innerHTML = originalBtnHtml;
+      }
+
+      if (summary) {
+        summary.textContent = `${data.name} (${data.contact}) · ${data.service.title} · ${data.service.prefix}${formatRub(data.finalPrice)}`;
+      }
+      if (box) box.classList.remove('hidden');
+
+      if (sentToBot) {
+        showToast('Заявка отправлена! Георгий скоро с вами свяжется');
+        if (prefix === 'modal') {
+          setTimeout(() => closeModal(), 900);
+        }
+        const nameInput = document.getElementById(`${prefix}-name`);
+        const contactInput = document.getElementById(`${prefix}-contact`);
+        const commentInput = document.getElementById(`${prefix}-comment`);
+        if (nameInput) nameInput.value = '';
+        if (contactInput) contactInput.value = '';
+        if (commentInput) commentInput.value = '';
+        updateFormPreview(prefix);
+      } else {
+        copyText(data.text, 'Заявка скопирована — открываем Telegram (@Georgepotig)');
+        const tgUrl = `https://t.me/${TELEGRAM_HANDLE}?text=${encodeURIComponent(data.text)}`;
+        window.open(tgUrl, '_blank', 'noopener,noreferrer');
+      }
     }
 
     // Modal & Form Logic
